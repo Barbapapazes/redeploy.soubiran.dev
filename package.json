@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "cloudflare": "^5.2.0",
-    "evlog": "^2.37.1",
+    "evlog": "^2.38.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

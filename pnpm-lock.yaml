@@ -12,8 +12,8 @@ importers:
         specifier: ^5.2.0
         version: 5.2.0
       evlog:
-        specifier: ^2.37.1
-        version: 2.37.1(ofetch@1.5.1)
+        specifier: ^2.38.0
+        version: 2.39.0(ofetch@1.5.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1297,8 +1297,8 @@ packages:
     resolution: {integrity: sha512-i/2XbnSz/uxRCU6+NdVJgKWDTM427+MqYbkQzD321DuCQJUqOuJKIA0IM2+W2xtYHdKOmZ4dR6fExsd4SXL+WQ==}
     engines: {node: '>=6'}
 
-  evlog@2.37.1:
-    resolution: {integrity: sha512-DVvNKgBKKMiSjsJq8AfsSWDvy5ol8U0nnf+LbTHU5Mi68CaOq7WQDgUVaN1q1N2ov+aVQ5jhGNHDZtM+sFfung==}
+  evlog@2.39.0:
+    resolution: {integrity: sha512-iCLogWHLT/Nr8qZ+X8MnlEo06UPBRJA1eCwKCtTo9LaLPFY3lqnrt5qbIo0P+G1YjFeK2zSF2Wxtm9ddqk460A==}
     engines: {node: '>=18.0.0'}
     hasBin: true
     peerDependencies:
@@ -3407,7 +3407,7 @@ snapshots:
 
   event-target-shim@5.0.1: {}
 
-  evlog@2.37.1(ofetch@1.5.1):
+  evlog@2.39.0(ofetch@1.5.1):
     optionalDependencies:
       ofetch: 1.5.1
 
