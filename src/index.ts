@@ -71,11 +71,13 @@ export default {
 
         const deployHookUrl = validatedBody.data.deploy_hook_url
         const workerToWait = validatedBody.data.cloudflare?.to_wait?.worker
+        const expectedCommit = validatedBody.data.cloudflare?.to_wait?.commit_hash
 
-        const workflowId = await getWorkflowId(workerToWait, deployHookUrl)
+        const workflowId = await getWorkflowId(workerToWait, deployHookUrl, expectedCommit)
         const params = {
           deploy_hook_url: deployHookUrl,
           workerToWait,
+          expectedCommit,
           requestedByService: callerService,
           triggerRequestId: requestId,
         }
@@ -90,6 +92,7 @@ export default {
             ? {
                 target: {
                   worker: workerToWait,
+                  expectedCommit,
                 },
               }
             : {
@@ -130,13 +133,14 @@ export default {
 interface RedeploySoubiranDevPayload {
   deploy_hook_url: string
   workerToWait?: string
+  expectedCommit?: string
   requestedByService?: string
   triggerRequestId?: string
 }
 
 export class RedeploySoubiranDev extends WorkflowEntrypoint<Env, RedeploySoubiranDevPayload> {
   async run(event: Readonly<WorkflowEvent<RedeploySoubiranDevPayload>>, step: WorkflowStep) {
-    const { deploy_hook_url, requestedByService, triggerRequestId, workerToWait } = event.payload
+    const { deploy_hook_url, expectedCommit, requestedByService, triggerRequestId, workerToWait } = event.payload
 
     const workflowLog = createRequestLogger({
       method: 'WORKFLOW',
@@ -158,6 +162,7 @@ export class RedeploySoubiranDev extends WorkflowEntrypoint<Env, RedeploySoubira
         ? {
             target: {
               worker: workerToWait,
+              expectedCommit,
             },
           }
         : {
@@ -183,7 +188,7 @@ export class RedeploySoubiranDev extends WorkflowEntrypoint<Env, RedeploySoubira
             status: 'running',
           })
 
-          const workflowIdPrefix = await getWorkflowIdPrefix(workerToWait, deploy_hook_url)
+          const workflowIdPrefix = await getWorkflowIdPrefix(workerToWait, deploy_hook_url, expectedCommit)
 
           const otherInstances = json.result
             .filter(instance => instance.id !== event.instanceId) // Remove itself from the list
@@ -202,7 +207,7 @@ export class RedeploySoubiranDev extends WorkflowEntrypoint<Env, RedeploySoubira
           },
           timeout: '1 hour',
         }, async () => {
-          return await waitForLatestWorkersDeployment(workerToWait)
+          return await waitForLatestWorkersDeployment(workerToWait, expectedCommit)
         })
 
         workflowLog.set({
@@ -215,6 +220,12 @@ export class RedeploySoubiranDev extends WorkflowEntrypoint<Env, RedeploySoubira
       const deployHookTrigger = await step.do('trigger-deploy-hook', async () => {
         if (!deploy_hook_url) {
           throw new NonRetryableError('No deploy hook URL specified')
+        }
+
+        // A successful wait is checkpointed. On replay or a hook retry the
+        // production version may have changed since that checkpoint.
+        if (workerToWait) {
+          await waitForLatestWorkersDeployment(workerToWait, expectedCommit)
         }
 
         const response = await fetch(deploy_hook_url, { method: 'POST' })
