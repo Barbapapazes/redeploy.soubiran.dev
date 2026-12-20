@@ -5,11 +5,11 @@ import { ACCOUNT_ID } from './constants'
 export interface LatestWorkersDeploymentInfo {
   worker: string
   versionId: string
-  hasBuild: boolean
-  buildUuid?: string
-  buildStatus?: BuildStatus
-  buildOutcome?: BuildOutcome
-  externalScriptId?: string
+  hasBuild: true
+  buildUuid: string
+  buildStatus: BuildStatus
+  buildOutcome: BuildOutcome
+  externalScriptId: string
   triggerUuid?: string
   branch?: string
   commitHash?: string
@@ -39,9 +39,9 @@ async function getLatestProductionDeploymentBuild(workerToWait: string): Promise
     throw new Error(`No production deployment found for worker ${workerToWait}`)
   }
 
-  const latestVersion = latestDeployment.versions[0]
-  if (!latestVersion) {
-    throw new Error(`No version found for latest deployment of worker ${workerToWait}`)
+  const latestVersion = latestDeployment.versions.find(version => version.percentage === 100)
+  if (!latestVersion?.version_id) {
+    throw new Error(`No single version serves all production traffic for worker ${workerToWait}`)
   }
 
   const versionId = latestVersion.version_id
@@ -63,20 +63,15 @@ async function getLatestWorkerBuild(externalScriptId: string): Promise<WorkerBui
   return latestBuildsByScript.result?.builds?.[externalScriptId]
 }
 
-export async function waitForLatestWorkersDeployment(workerToWait: string): Promise<LatestWorkersDeploymentInfo> {
+export async function waitForLatestWorkersDeployment(workerToWait: string, expectedCommit?: string): Promise<LatestWorkersDeploymentInfo> {
   const [externalScriptId, latestProductionDeployment] = await Promise.all([
     getWorkerScriptTag(workerToWait),
     getLatestProductionDeploymentBuild(workerToWait),
   ])
 
   const latestBuild = await getLatestWorkerBuild(externalScriptId)
-  if (!latestBuild) {
-    return {
-      worker: workerToWait,
-      versionId: latestProductionDeployment.versionId,
-      hasBuild: false,
-      externalScriptId,
-    }
+  if (!latestBuild?.build_uuid) {
+    throw new Error(`No latest build available for worker ${workerToWait}`)
   }
 
   if (latestBuild.status !== 'stopped') {
@@ -92,20 +87,25 @@ export async function waitForLatestWorkersDeployment(workerToWait: string): Prom
     throw new Error(`Latest successful build for worker ${workerToWait} is not deployed to production yet. Current production version: ${latestProductionDeployment.versionId}`)
   }
 
-  if (latestProductionBuild.build_outcome === 'success') {
-    return {
-      worker: workerToWait,
-      versionId: latestProductionDeployment.versionId,
-      hasBuild: true,
-      buildUuid: latestBuild.build_uuid,
-      buildStatus: latestBuild.status,
-      buildOutcome: latestBuild.build_outcome,
-      externalScriptId,
-      triggerUuid: latestBuild.trigger.trigger_uuid,
-      branch: latestBuild.build_trigger_metadata.branch,
-      commitHash: latestBuild.build_trigger_metadata.commit_hash,
-    }
+  if (latestProductionBuild.status !== 'stopped' || latestProductionBuild.build_outcome !== 'success') {
+    throw new Error(`Production build for worker ${workerToWait} has not completed successfully`)
   }
 
-  throw new Error(`Latest production deployment for worker ${workerToWait} is not successful yet. Current status: ${latestProductionBuild.build_outcome}`)
+  const commitHash = latestProductionBuild.build_trigger_metadata?.commit_hash?.toLowerCase()
+  if (expectedCommit && (commitHash !== expectedCommit || latestBuild.build_trigger_metadata?.commit_hash?.toLowerCase() !== expectedCommit)) {
+    throw new Error(`Waiting for worker ${workerToWait} to serve commit ${expectedCommit} in production`)
+  }
+
+  return {
+    worker: workerToWait,
+    versionId: latestProductionDeployment.versionId,
+    hasBuild: true,
+    buildUuid: latestBuild.build_uuid,
+    buildStatus: latestBuild.status,
+    buildOutcome: latestBuild.build_outcome,
+    externalScriptId,
+    triggerUuid: latestBuild.trigger?.trigger_uuid,
+    branch: latestBuild.build_trigger_metadata?.branch,
+    commitHash,
+  }
 }
